@@ -1,0 +1,15 @@
+flowchart LR
+  TG(Telegram / Producer) -->|XADD| RS[(Redis Stream\nraw_trade_signals)]
+  RS --> RT[redis_trader.py]
+  subgraph CORE
+    SS[signal_store.py]
+    PW[price_watcher.py]
+    EV[entry_verifier.py\n(optional)]
+  end
+  RT -->|normalize + queue| SS
+  SS -->|list_active_instruments| PW
+  PW -->|LTP via WS| OA[(OpenAlgo)]
+  RT -->|optionsorder / order| OA
+  PW -->|exit order| OA
+  RT -->|metadata| RHM[(Redis Hash\nsignal_metadata:<id>)]
+  RT -->|dedupe| RZ[(Redis ZSET\nprocessed_signals_zset)]
