@@ -1,0 +1,56 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+.env/
+venv/
+ENV/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Logs / runtime dumps
+*.log
+logs/
+log/
+
+# Redis dumps (if any)
+dump.rdb
+
+# Coverage / testing
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Node / frontend (if present)
+node_modules/
+.dist/
+
+# Build and dist
+build/
+dist/
+
+# Temp
+/tmp/
+*.tmp
+
+# Secrets (if used)
+keys/
+*.pem
+*.key
+
+# Ignore raw data caches
+openalgo/strategies/__pycache__/
+openalgo/__pycache__/
