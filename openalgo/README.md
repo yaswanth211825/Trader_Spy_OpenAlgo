@@ -1,14 +1,6 @@
 # OpenAlgo - Take Control of Your Algo Platform
 
-<div align="center">
-
-[![PyPI Downloads](https://static.pepy.tech/badge/openalgo)](https://pepy.tech/projects/openalgo)
-[![PyPI Downloads](https://static.pepy.tech/badge/openalgo/month)](https://pepy.tech/projects/openalgo)
-[![X (formerly Twitter) Follow](https://img.shields.io/twitter/follow/openalgoHQ)](https://twitter.com/openalgoHQ)
-[![YouTube Channel Subscribers](https://img.shields.io/youtube/channel/subscribers/UCw7eVneIEyiTApy4RtxrJsQ)](https://youtube.com/@openalgoHQ)
-[![Discord](https://img.shields.io/discord/1219847221055455263)](https://discord.com/invite/UPh7QPsNhP)
-
-</div>
+Note: This bundled copy of OpenAlgo is customized for the Trader_Spy_OpenAlgo distribution. It remains licensed under the GNU AGPLv3. Attribution is preserved as required by the license.
 
 ![OpenAlgo - Your Personal Algo Trading Platform](static/images/image.png)
 
@@ -16,7 +8,7 @@ OpenAlgo is an open-source, Flask-based Python application designed to bridge th
 
 ## Installation Guide
 
-For detailed installation instructions, please refer to [INSTALL.md](https://docs.openalgo.in/getting-started)
+For detailed installation instructions, please refer to INSTALL.md in this repository.
 
 ## What is OpenAlgo?
 [![What is OpenAlgo](https://img.youtube.com/vi/kAS3jTb3OkI/0.jpg)](https://www.youtube.com/watch?v=kAS3jTb3OkI "Watch the OpenAlgo Tutorial Video")
