@@ -1180,39 +1180,269 @@ def start_stream_consumer():
                         last_id = message_id
                         continue
 
-                    # NEW LOGIC: Don't place order yet - let price_watcher monitor entry via WebSocket
-                    logger.info("� Skipping immediate order placement - will monitor entry via WebSocket")
-                    logger.info("   ⏳ Waiting for LTP to cross entry threshold...")
-                    
-                    # Store signal for price_watcher to monitor
-                    exec_resp = None
-                    openalgo_status = "pending_entry"
-                    order_id = None
-                    
-                    # On success: use WebSocket to monitor entry execution, then place SL/Target
+                    # Decide CMP immediate or WebSocket-based monitoring
+                    cmp_immediate = (entry_mode == 'CMP') or (
+                        not signal.get('entry_min') and not signal.get('entry_max') and not signal.get('price')
+                    )
 
-                    # Helper: verify broker status post-placement (to catch immediate rejects)
-                    def _verify_broker_status(orderid: str, timeout_sec: float = 8.0, interval: float = 1.5):
-                        # NOT USED ANYMORE - Entry will be placed via WebSocket when price crosses threshold
-                        return None, None
+                    if cmp_immediate:
+                        logger.info("⚡ CMP mode detected - placing immediate MARKET order (no WebSocket wait)")
 
-                    # Store signal for entry monitoring (no order placed yet)
-                    if True:  # Always true since we're now using WebSocket entry
+                        # Place immediate MARKET order
+                        exec_resp = place_option_order(client, signal)
+
+                        # Parse response shape safely
+                        is_error = False
+                        openalgo_status = "unknown"
+                        order_id = None
+                        broker_status = "pending"
+
+                        if not exec_resp:
+                            is_error = True
+                        elif isinstance(exec_resp, dict):
+                            openalgo_status = str(exec_resp.get("status", "unknown")).lower()
+                            if openalgo_status in ("error", "fail", "failed"):
+                                is_error = True
+                            data = exec_resp.get("data", {}) if isinstance(exec_resp.get("data", {}), dict) else {}
+                            order_id = data.get("order_id") or data.get("orderid") or exec_resp.get("order_id")
+                            broker_status = str(data.get("status") or exec_resp.get("broker_status") or "pending").lower()
+                        else:
+                            # Unexpected type
+                            is_error = True
+
+                        if is_error:
+                            logger.error("❌ Immediate CMP order failed or returned error - falling back to WebSocket entry monitoring")
+
+                            # Fall back to existing WebSocket-driven entry path (original logic preserved)
+                            logger.info("─" * 80)
+                            logger.info(f"✅ Signal queued for entry monitoring")
+
+                            # Mark as entry_watching (not entry_pending!)
+                            store_signal_metadata(
+                                message_id, signal,
+                                'pending_entry', 'watching', None,
+                                'watching',
+                                'entry_watching'
+                            )
+
+                            try:
+                                from core import signal_store
+
+                                # Determine thresholds per spec
+                                targets = signal.get("targets") or []
+                                target_price = None
+                                if isinstance(targets, list) and targets:
+                                    target_price = min(float(x) for x in targets)
+
+                                entry_price = None
+                                if signal.get("price"):
+                                    entry_price = float(signal.get("price"))
+                                elif signal.get("entry_min") and signal.get("entry_max"):
+                                    entry_price = min(float(signal["entry_min"]), float(signal["entry_max"]))
+
+                                sl = signal.get("stoploss")
+                                if sl is None and entry_price is not None:
+                                    if signal.get("action") == "BUY":
+                                        sl = round(entry_price * 0.8, 2)
+                                    else:
+                                        sl = round(entry_price * 1.2, 2)
+
+                                # Resolve symbol
+                                symbol, exchange, lotsize = resolve_symbol_and_lotsize(signal)
+                                if not symbol:
+                                    # Fallback to a best-effort symbol
+                                    underlying = signal.get("underlying", "")
+                                    strike = signal.get("strike", "")
+                                    opt_type = signal.get("option_type", "")
+                                    symbol = f"{underlying}{strike}{opt_type}"
+                                    exchange = map_option_exchange_from_underlying(underlying or "NFO")
+                                    lotsize = LOT_SIZES.get((underlying or "NIFTY").upper(), 1)
+
+                                # Determine quantity
+                                lots = signal.get("lots", 1)
+                                if not isinstance(lots, (int, float)):
+                                    lots = 1
+                                lots = int(lots)
+
+                                quantity = signal.get("quantity")
+                                if quantity is None:
+                                    quantity = lots * int(lotsize)
+                                else:
+                                    quantity = int(quantity)
+
+                                product = signal.get("product", "NRML")
+
+                                logger.info("🔍 Preparing signal for entry monitoring via WebSocket...")
+                                logger.info(f"   Symbol: {exchange}:{symbol}")
+                                logger.info(f"   Quantity: {quantity}")
+
+                                if signal.get("entry_min") and signal.get("entry_max"):
+                                    logger.info(f"   Entry Range: {signal.get('entry_min')} to {signal.get('entry_max')}")
+                                    logger.info("   ⏳ Price watcher will place MARKET order when LTP is within entry range")
+                                else:
+                                    logger.info("   Entry Mode: CMP (Current Market Price)")
+                                    logger.info("   📍 Price watcher will place MARKET order immediately at current LTP")
+
+                                logger.info(f"   Stop Loss: {sl or 'N/A'}")
+                                logger.info(f"   Target: {target_price or 'N/A'}")
+
+                                signal_id = message_id
+                                signal_data = {
+                                    "symbol": symbol,
+                                    "exchange": exchange,
+                                    "side": signal.get("action"),
+                                    "quantity": quantity,
+                                    "product": product,
+                                    "entry_min": signal.get("entry_min", ""),
+                                    "entry_max": signal.get("entry_max", ""),
+                                    "entry_price": entry_price or "",
+                                    "stoploss": sl or "",
+                                    "target": target_price or "",
+                                    "entry_order_id": "",
+                                    "entry_confirmed": "watching",
+                                    "filled_quantity": "",
+                                    "average_price": "",
+                                    "sl_order_id": "",
+                                    "target_order_id": "",
+                                    "exit_order_id": "",
+                                    "exit_reason": "",
+                                    "completed": "false"
+                                }
+                                signal_store.add_signal(signal_id, signal_data)
+
+                                logger.info(f"✅ Signal added to entry monitoring queue")
+                                logger.info(f"   Signal ID: {signal_id}")
+                                logger.info(f"   🔍 Price watcher will track: {exchange}:{symbol}")
+                                logger.info(f"   🔴 WebSocket will monitor LTP and place order when threshold crossed")
+
+                                update_signal_state(message_id, 'entry_watching')
+
+                            except Exception:
+                                logger.exception("⚠️ Failed to setup entry monitoring:")
+                                store_signal_metadata(message_id, signal, 'error', 'unknown', None, 'failed', 'failed')
+
+                        else:
+                            # Success path: Record and begin exit monitoring
+                            logger.info("✅ Immediate CMP order placed via OpenAlgo")
+
+                            # Resolve symbol and quantity for monitoring
+                            symbol, exchange, lotsize = resolve_symbol_and_lotsize(signal)
+                            if not symbol:
+                                underlying = signal.get("underlying", "")
+                                strike = signal.get("strike", "")
+                                opt_type = signal.get("option_type", "")
+                                symbol = f"{underlying}{strike}{opt_type}"
+                                exchange = map_option_exchange_from_underlying(underlying or "NFO")
+                                lotsize = LOT_SIZES.get((underlying or "NIFTY").upper(), 1)
+
+                            lots = signal.get("lots", 1)
+                            if not isinstance(lots, (int, float)):
+                                lots = 1
+                            lots = int(lots)
+
+                            quantity = signal.get("quantity")
+                            if quantity is None:
+                                quantity = lots * int(lotsize)
+                            else:
+                                quantity = int(quantity)
+
+                            # Determine exit thresholds
+                            targets = signal.get("targets") or []
+                            target_price = None
+                            if isinstance(targets, list) and targets:
+                                target_price = min(float(x) for x in targets)
+
+                            sl = signal.get("stoploss")
+                            entry_price = signal.get("price")
+                            if entry_price is None and signal.get("entry_min") and signal.get("entry_max"):
+                                entry_price = min(float(signal["entry_min"]), float(signal["entry_max"]))
+
+                            # Default SL from entry if provided and SL missing
+                            if sl is None and entry_price is not None:
+                                if signal.get("action") == "BUY":
+                                    sl = round(float(entry_price) * 0.8, 2)
+                                else:
+                                    sl = round(float(entry_price) * 1.2, 2)
+
+                            # Store metadata as entry_pending or entry_filled
+                            completion_flag = 'pending'
+                            state_val = 'entry_pending'
+                            if broker_status in ("complete", "filled", "done", "success"):
+                                state_val = 'entry_filled'
+                                completion_flag = 'pending'
+
+                            store_signal_metadata(
+                                message_id,
+                                signal,
+                                openalgo_status,
+                                broker_status,
+                                order_id,
+                                completion_flag,
+                                state_val
+                            )
+
+                            # Add to signal_store for exit monitoring
+                            try:
+                                from core import signal_store
+                                product = signal.get("product", "NRML")
+                                entry_confirmed = "true" if broker_status in ("complete", "filled", "done", "success") else "pending"
+                                signal_store.add_signal(
+                                    message_id,
+                                    {
+                                        "symbol": symbol,
+                                        "exchange": exchange,
+                                        "side": signal.get("action"),
+                                        "quantity": quantity,
+                                        "product": product,
+                                        "entry_min": "",
+                                        "entry_max": "",
+                                        "entry_price": entry_price or "",
+                                        "stoploss": sl or "",
+                                        "target": target_price or "",
+                                        "entry_order_id": order_id or "",
+                                        "entry_confirmed": entry_confirmed,
+                                        "filled_quantity": "",
+                                        "average_price": "",
+                                        "sl_order_id": "",
+                                        "target_order_id": "",
+                                        "exit_order_id": "",
+                                        "exit_reason": "",
+                                        "completed": "false"
+                                    }
+                                )
+
+                                logger.info("📡 Price watcher will now monitor EXITS (SL/Target)")
+                                update_signal_state(message_id, 'monitoring')
+                            except Exception:
+                                logger.exception("⚠️ Failed to add signal for exit monitoring:")
+                                update_signal_state(message_id, state_val)
+
+                    else:
+                        # Original WebSocket-based entry monitoring path
+                        logger.info("� Skipping immediate order placement - will monitor entry via WebSocket")
+                        logger.info("   ⏳ Waiting for LTP to cross entry threshold...")
+
+                        # Store signal for price_watcher to monitor
+                        exec_resp = None
+                        openalgo_status = "pending_entry"
+                        order_id = None
+
+                        # Store signal for entry monitoring (no order placed yet)
                         logger.info("─" * 80)
                         logger.info(f"✅ Signal queued for entry monitoring")
-                        
+
                         # Mark as entry_watching (not entry_pending!)
                         store_signal_metadata(
-                            message_id, signal, 
+                            message_id, signal,
                             'pending_entry', 'watching', None,  # No order_id yet
                             'watching',  # completion_flag
                             'entry_watching'  # state
                         )
-                        
+
                         try:
                             # Add to signal_store for price_watcher monitoring
                             from core import signal_store
-                            
+
                             # Determine thresholds per spec
                             # target: choose minimum from targets
                             targets = signal.get("targets") or []
@@ -1235,12 +1465,6 @@ def start_stream_consumer():
                                 else:
                                     sl = round(entry_price * 1.2, 2)
 
-                            # Build symbol from signal data (not from exec_resp since we didn't place order yet)
-                            underlying = signal.get("underlying")
-                            strike = signal.get("strike")
-                            opt_type = signal.get("option_type")
-                            expiry = signal.get("expiry")
-                            
                             # Resolve symbol using our existing logic
                             symbol, exchange, lotsize = resolve_symbol_and_lotsize(signal)
                             if not symbol:
@@ -1248,25 +1472,25 @@ def start_stream_consumer():
                                 store_signal_metadata(message_id, signal, 'error', 'symbol_resolution_failed', None, 'failed', 'failed')
                                 last_id = message_id
                                 continue
-                            
+
                             # Determine quantity
                             lots = signal.get("lots", 1)
                             if not isinstance(lots, (int, float)):
                                 lots = 1
                             lots = int(lots)
-                            
+
                             quantity = signal.get("quantity")
                             if quantity is None:
                                 quantity = lots * lotsize
                             else:
                                 quantity = int(quantity)
-                            
+
                             product = signal.get("product", "NRML")
 
                             logger.info("🔍 Preparing signal for entry monitoring via WebSocket...")
                             logger.info(f"   Symbol: {exchange}:{symbol}")
                             logger.info(f"   Quantity: {quantity}")
-                            
+
                             # Log entry mode (CMP or range)
                             if signal.get("entry_min") and signal.get("entry_max"):
                                 logger.info(f"   Entry Range: {signal.get('entry_min')} to {signal.get('entry_max')}")
@@ -1274,10 +1498,10 @@ def start_stream_consumer():
                             else:
                                 logger.info("   Entry Mode: CMP (Current Market Price)")
                                 logger.info("   📍 Price watcher will place MARKET order immediately at current LTP")
-                            
+
                             logger.info(f"   Stop Loss: {sl or 'N/A'}")
                             logger.info(f"   Target: {target_price or 'N/A'}")
-                            
+
                             # Add signal to signal_store for WebSocket-based entry AND exit monitoring
                             signal_id = message_id  # Use Redis message_id as signal_id
                             signal_data = {
@@ -1302,16 +1526,16 @@ def start_stream_consumer():
                                 "completed": "false"
                             }
                             signal_store.add_signal(signal_id, signal_data)
-                            
+
                             logger.info(f"✅ Signal added to entry monitoring queue")
                             logger.info(f"   Signal ID: {signal_id}")
                             logger.info(f"   🔍 Price watcher will track: {exchange}:{symbol}")
-                            logger.info(f"   � WebSocket will monitor LTP and place order when threshold crossed")
-                            
+                            logger.info(f"   🔴 WebSocket will monitor LTP and place order when threshold crossed")
+
                             # Update state to entry_watching
                             update_signal_state(message_id, 'entry_watching')
-                            
-                        except Exception as e:
+
+                        except Exception:
                             logger.exception("⚠️ Failed to setup entry monitoring:")
                             store_signal_metadata(message_id, signal, 'error', 'unknown', None, 'failed', 'failed')
 

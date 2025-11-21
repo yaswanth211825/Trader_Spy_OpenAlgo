@@ -130,8 +130,9 @@
             <div class="menu p-4 w-80 min-h-full bg-base-200 text-base-content">
                 <!-- Sidebar content here -->
                 <div class="flex items-center gap-2 mb-8">
-                    <img src="{{ url_for('static', filename='favicon/logo.png') }}" alt="OpenAlgo" class="h-8 w-8">
-                    <span class="text-xl font-semibold">OpenAlgo</span>
+                    <a href="/" class="btn btn-ghost normal-case text-xl gap-2">
+            <span class="hidden sm:inline">TraderSPY</span>
+        </a>
                 </div>
                 <ul class="menu menu-lg gap-2">
                     <li>
@@ -151,43 +152,7 @@
                            class="{{ 'active' if request.endpoint == 'orders_bp.tradebook' }}">
                             Tradebook
                         </a>
-                    </li>
-                    <li>
-                        <a href="{{ url_for('orders_bp.positions') }}" 
-                           class="{{ 'active' if request.endpoint == 'orders_bp.positions' }}">
-                            Positions
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{{ url_for('orders_bp.holdings') }}" 
-                           class="{{ 'active' if request.endpoint == 'orders_bp.holdings' }}">
-                            Holdings
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{{ url_for('python_strategy_bp.index') }}" 
-                           class="{{ 'active' if request.endpoint.startswith('python_strategy_bp.') }}">
-                            Python Strategies
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{{ url_for('tv_json_bp.tradingview_json') }}" 
-                           class="{{ 'active' if request.endpoint == 'tv_json_bp.tradingview_json' }}">
-                            Tradingview
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{{ url_for('chartink_bp.index') }}"
-                           class="{{ 'active' if request.endpoint.startswith('chartink_bp.') }}">
-                            Chartink
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{{ url_for('strategy_bp.index') }}"
-                           class="{{ 'active' if request.endpoint.startswith('strategy_bp.') }}">
-                            Strategy
-                        </a>
-                    </li>
+                    </li> 
                     <div class="divider"></div>
                     <li>
                         <a href="{{ url_for('auth.change_password') }}"

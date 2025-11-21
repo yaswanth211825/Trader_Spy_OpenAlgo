@@ -253,7 +253,10 @@ def create_app():
 
     @app.before_request
     def check_session_expiry():
-        """Check session validity before each request"""
+        """Check session
+        
+         
+           before each request"""
         from flask import request
         from utils.session import is_session_valid, revoke_user_tokens
         

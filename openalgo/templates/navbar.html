@@ -7,8 +7,7 @@
             </svg>
         </label>
         <a href="/" class="btn btn-ghost normal-case text-xl gap-2">
-            <img src="{{ url_for('static', filename='favicon/logo.png') }}" alt="OpenAlgo" class="h-8 w-8">
-            <span class="hidden sm:inline">OpenAlgo</span>
+            <span class="hidden sm:inline">TraderSPY</span>
         </a>
     </div>
 
@@ -33,30 +32,7 @@
                     Tradebook
                 </a>
             </li>
-            <li>
-                <a href="{{ url_for('orders_bp.positions') }}" 
-                   class="text-base hover:bg-base-200 {{ 'active' if request.endpoint == 'orders_bp.positions' }}">
-                    Positions
-                </a>
-            </li>
-            <li>
-                <a href="{{ url_for('tv_json_bp.tradingview_json') }}" 
-                   class="text-base hover:bg-base-200 {{ 'active' if request.endpoint == 'tv_json_bp.tradingview_json' }}">
-                    Tradingview
-                </a>
-            </li>
-            <li>
-                <a href="{{ url_for('chartink_bp.index') }}" 
-                   class="text-base hover:bg-base-200 {{ 'active' if request.endpoint.startswith('chartink_bp.') }}">
-                    Chartink
-                </a>
-            </li>
-            <li>
-                <a href="{{ url_for('strategy_bp.index') }}"
-                   class="text-base hover:bg-base-200 {{ 'active' if request.endpoint.startswith('strategy_bp.') }}">
-                    Strategy
-                </a>
-            </li>
+            
             <li>
                 <a href="{{ url_for('analyzer_bp.analyzer') }}"
                    class="text-base hover:bg-base-200 {{ 'active' if request.endpoint == 'analyzer_bp.analyzer' }}">
@@ -75,7 +51,7 @@
             <div class="badge badge-lg" id="mode-badge" style="opacity: 0;"></div>
 
             <!-- Mode Toggle -->
-            <div class="tooltip tooltip-bottom" data-tip="Toggle Live/Analyze Mode">
+            <div class="tooltip tooltip-bottom" data-tip="Toggle Live/Testing">
                 <label class="swap swap-rotate btn btn-ghost btn-circle" style="opacity: 0;">
                     <input type="checkbox" class="mode-controller" />
                     <!-- analyze icon -->
@@ -115,7 +91,7 @@
                     const isMobile = window.innerWidth < 640;
 
                     if (isAnalyze) {
-                        modeBadge.textContent = isMobile ? 'Analyze' : 'Analyze Mode';
+                        modeBadge.textContent = isMobile ? 'Analyze' : 'Testing';
                         modeBadge.classList.add('badge-warning');
                     } else {
                         modeBadge.textContent = isMobile ? 'Live' : 'Live Mode';
@@ -127,7 +103,7 @@
                     window.addEventListener('resize', function() {
                         const isMobileNow = window.innerWidth < 640;
                         if (isAnalyze) {
-                            modeBadge.textContent = isMobileNow ? 'Analyze' : 'Analyze Mode';
+                            modeBadge.textContent = isMobileNow ? 'Analyze' : 'Testing';
                         } else {
                             modeBadge.textContent = isMobileNow ? 'Live' : 'Live Mode';
                         }
